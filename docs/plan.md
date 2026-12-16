@@ -6,7 +6,7 @@
 
 **Architecture :** la logique pure (tri, recherche, file de lecture, aléatoire, boucle, règles d'import) vit dans un paquet Swift `LecteurCore`, sans dépendance Apple, testé sur Linux par GitHub Actions. L'appli SwiftUI (`App/`) s'appuie dessus, avec SwiftData pour la base et AVAudioEngine pour le son. Elle est compilée sans signature sur un runner macOS, puis installée par Sideloadly. Le relais (`relais/`) est un service Python stdlib + yt-dlp sur le PC.
 
-**Pile technique :** Swift 5.10+, SwiftUI, SwiftData, AVFoundation, MediaPlayer, FlyingFox (serveur HTTP, paquet SPM), XcodeGen, GitHub Actions (`ubuntu-latest` + `macos-15`), Python 3.14, yt-dlp, mutagen, ffmpeg.
+**Pile technique :** Swift 5.10+, SwiftUI, SwiftData, AVFoundation, MediaPlayer, FlyingFox (serveur HTTP, paquet SPM), YouTubeKit (extraction YouTube sur l'iPhone, paquet SPM), XcodeGen, GitHub Actions (`ubuntu-latest` + `macos-15`), Python 3.14, yt-dlp, mutagen, ffmpeg.
 
 **Spec :** `docs/conception.md`
 
@@ -339,6 +339,56 @@ actor ClientRelais { func joignable() async -> URL?; func reco(graines: [String]
   - « Ignorer » : l'identifiant va dans une liste noire `@AppStorage`, envoyée avec les connus.
 - [ ] **5.** CI verte. Vérification à la main, sur le Wi-Fi de la maison puis en 4G avec Tailscale : propositions, extrait, téléchargement, le morceau apparaît avec sa pochette.
 - [ ] **6.** Commit : `feat(app): découvertes`.
+
+### Tâche 10 bis : ajout depuis un lien YouTube
+
+**Fichiers :** `Core/Sources/LecteurCore/AttenteLiens.swift`, `Core/Tests/LecteurCoreTests/AttenteLiensTests.swift`, `App/Sources/AjoutLien.swift`, `Vues/AjoutLienVue.swift`, `project.yml` (paquet YouTubeKit), `Bibliotheque.swift` (lecture du commentaire m4a).
+
+**Interfaces consommées :** `idYouTube(depuis:)` (tâche 2), `analyserNom` (tâche 2), `Bibliotheque.importer` (tâche 4), `ClientRelais.joignable()` et `telecharger(_:)` (tâche 10).
+
+**Interfaces produites :**
+```swift
+// LecteurCore, Foundation seule
+public enum EtatLien: String, Codable { case enAttente, enEchec }
+public struct LienEnAttente: Codable, Equatable { public let id: String; public let lien: String; public var essais: Int; public var etat: EtatLien; public var raison: String? }
+public enum ResultatAjoutLien: Equatable { case ajoute(String), invalide, dejaEnAttente, dejaDansBibliotheque }
+public struct AttenteLiens: Codable, Equatable {
+  public private(set) var liens: [LienEnAttente]
+  public mutating func ajouter(_ lien: String, connus: Set<String>) -> ResultatAjoutLien
+  public mutating func echec(_ id: String, raison: String, pcJoignable: Bool)  // essais+1 seulement si pcJoignable ; enEchec à 3
+  public mutating func retirer(_ id: String)
+  public var aTraiter: [LienEnAttente] { get }  // état enAttente, ordre d'ajout
+}
+// App
+@MainActor final class AjoutLien { func ajouter(_ lien: String) async -> String /* message affiché */; func reprendre() async }
+```
+
+- [ ] **1. Tests qui échouent** (`AttenteLiensTests.swift`) :
+  - `ajouter("https://youtu.be/FXk7qopHCMY", connus: [])` → `.ajoute("FXk7qopHCMY")`, et `liens.count == 1` ;
+  - le même identifiant sous une autre forme (`watch?v=…&t=30`, `/shorts/…`) → `.dejaEnAttente`, et `liens.count == 1` ;
+  - `connus: ["FXk7qopHCMY"]` → `.dejaDansBibliotheque`, et rien n'est ajouté ;
+  - `"bonjour"` et `"https://vimeo.com/123"` → `.invalide` ;
+  - `echec(id, pcJoignable: false)` ×5 → `essais == 0`, toujours `enAttente` ;
+  - `echec(id, pcJoignable: true)` ×3 → `enEchec`, raison gardée, absent de `aTraiter` ;
+  - `retirer` vide la liste ; un aller-retour `JSONEncoder`/`JSONDecoder` rend une valeur égale.
+- [ ] **2.** `swift test --package-path Core` échoue sur la CI, puis implémenter `AttenteLiens`, puis la CI passe.
+- [ ] **3.** `project.yml` : paquet `https://github.com/alexeichhorn/YouTubeKit`, version exacte figée (dernière version publiée au moment de la tâche), lié à la cible `Lecteur`. Vérifier sa licence avant de l'ajouter.
+- [ ] **4.** `AjoutLien.ajouter` :
+  - passe par `AttenteLiens.ajouter` (connus = identifiants des liens de la bibliothèque) ; `.invalide` → « Ce n'est pas un lien YouTube » ;
+  - local : `YouTube(videoID:methods:[.local])`, `streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()`, téléchargement par `URLSession.download` vers un dossier temporaire ;
+  - étiquettes : `AVAssetExportSession` avec `AVAssetExportPresetPassthrough`, type `.m4a`, métadonnées titre (`metadata.title`), artiste (`analyserNom`, sinon « Inconnu »), pochette (miniature recadrée en carré, JPEG) et commentaire = `https://youtu.be/<id>` ;
+  - repli : si l'étape locale lève une erreur, `ClientRelais.joignable()` puis `telecharger(id)` ;
+  - succès : `Bibliotheque.importer([fichier])`, `retirer(id)`, message « Ajouté : <titre> » ; échec : `echec(id, raison:, pcJoignable:)`, message « En attente : le PC est éteint » ou « Échec : <raison> ».
+  - La file est enregistrée en JSON dans `@AppStorage("attenteLiens")`.
+- [ ] **5.** `reprendre()` est appelé quand l'appli revient au premier plan (`scenePhase == .active`) et traite `aTraiter` un par un.
+- [ ] **6.** `Bibliotheque.importer` lit aussi le lien dans le commentaire iTunes des m4a (`.iTunesMetadataUserComment`), en plus du commentaire ID3.
+- [ ] **7.** `AjoutLienVue` : depuis le bouton « + » de la Bibliothèque, champ prérempli si `UIPasteboard.general.hasURLs` donne un lien YouTube, bouton « Ajouter », indicateur pendant le téléchargement, liste des liens en attente ou en échec avec la raison et un balayage pour retirer.
+- [ ] **8.** CI verte. Vérification à la main sur l'iPhone :
+  - PC éteint, Wi-Fi : un lien est ajouté par l'iPhone seul ; le morceau a titre, pochette et lien, et se lit en mode avion ;
+  - même lien une 2e fois → « déjà dans la bibliothèque » ;
+  - mode avion : le lien passe en attente, puis il est traité au retour du réseau ;
+  - repli PC : forcer l'échec local (lien d'une vidéo qui demande une connexion, ou `methods: []` en build de test) avec le PC allumé → MP3 reçu par le relais.
+- [ ] **9.** Commit : `feat(app): ajout depuis un lien YouTube`.
 
 ### Tâche 11 : reprise de la bibliothèque actuelle
 

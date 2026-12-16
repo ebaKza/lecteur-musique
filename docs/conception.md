@@ -21,7 +21,8 @@ L'utilisateur écoute sa musique hors ligne sur iPhone avec « Offline Music ».
    - formats : MP3, M4A, AAC, WAV, FLAC.
 8. **Partage d'un morceau** : envoyer le fichier par la feuille de partage iOS (AirDrop, messageries, Fichiers…). Si l'origine YouTube du morceau est connue, on peut aussi copier son lien.
 9. **Onglet Découvertes**, visible seulement avec une connexion internet. Il propose des morceaux inconnus, choisis d'après les goûts de l'utilisateur : les morceaux aimés (bouton cœur) et les plus écoutés. On peut écouter un extrait en ligne, puis télécharger le morceau en MP3 dans la bibliothèque, avec pochette, et l'ajouter directement à une playlist.
-10. **Reprise de la bibliothèque actuelle.** Les 634 morceaux sont copiés dans la nouvelle appli, avec pochettes et artiste, sans toucher à Offline Music.
+10. **Ajout depuis un lien YouTube.** On colle un lien YouTube dans l'appli, et le morceau arrive dans la bibliothèque, écoutable hors ligne, avec titre, pochette et lien d'origine. L'appli essaie d'abord seule sur l'iPhone (format m4a) ; si ça échoue, elle passe par le relais du PC (MP3) ; si le PC est éteint, le lien reste en attente et repart tout seul plus tard.
+11. **Reprise de la bibliothèque actuelle.** Les 634 morceaux sont copiés dans la nouvelle appli, avec pochettes et artiste, sans toucher à Offline Music.
 
 ## Hors objectifs
 
@@ -98,6 +99,16 @@ L'utilisateur a choisi **B** : un lecteur de musique doit marcher écran verroui
 - **Téléchargement** : `GET /telecharger/<id>` convertit en MP3 192 kbit/s, intègre la miniature recadrée en carré et les étiquettes (titre, artiste = chaîne, lien d'origine en commentaire), puis renvoie le fichier.
 - **Écoute d'un extrait** : `GET /ecouter/<id>` renvoie l'audio en continu pour l'écouter avant de télécharger.
 - **Relais injoignable** (PC éteint) : l'onglet Découvertes l'indique clairement ; le reste de l'appli n'en dépend pas. Les morceaux sans lien YouTube ne servent pas de point de départ aux recommandations.
+
+### Ajout depuis un lien YouTube
+
+- **Entrée** : bouton « + » de la Bibliothèque → « Depuis un lien YouTube », avec un champ prérempli si le presse-papiers contient un lien YouTube. L'identifiant est lu par `idYouTube(depuis:)` (youtu.be, watch, shorts).
+- **Sur l'iPhone d'abord** : le paquet Swift **YouTubeKit** (extraction locale, sans serveur) donne le meilleur flux audio seul en m4a, le titre et la miniature. L'appli télécharge le flux, puis réécrit le conteneur sans réencoder (`AVAssetExportSession`, préréglage passthrough) pour y poser titre, artiste, pochette recadrée en carré et lien d'origine en commentaire. Le fichier passe ensuite par l'import normal.
+  - YouTubeKit ne donne pas la chaîne : l'artiste vient de `analyserNom(titre)` (« Artiste - Titre »), sinon « Inconnu ». On peut le corriger dans la fiche.
+  - Pas de conversion en MP3 sur l'iPhone : il faudrait embarquer ffmpeg. Le m4a est le format d'origine de YouTube, sans perte supplémentaire.
+- **Repli sur le PC** : si l'extraction locale échoue (YouTube change souvent son fonctionnement interne), l'appli appelle `GET /telecharger/<id>` du relais, qui renvoie un MP3 étiqueté.
+- **File d'attente** : si les deux échouent faute de PC joignable, le lien est gardé (persisté) et retenté au retour de l'appli au premier plan. Un lien déjà dans la bibliothèque ou déjà en attente n'est pas ajouté deux fois. Un lien qui échoue 3 fois avec le PC joignable est marqué « en échec » avec la raison, et on peut le retirer.
+- **Limite connue** : quand YouTube casse l'extraction locale, le repli PC prend le relais ; la vraie correction passe par une mise à jour de l'appli (nouveau build Codemagic, réinstallation Sideloadly, données conservées).
 
 ### Reprise de la bibliothèque actuelle
 
