@@ -1,6 +1,6 @@
 # Installer Lecteur sur l'iPhone
 
-L'appli n'est pas sur l'App Store. GitHub la fabrique (fichier `Lecteur.ipa`), puis Sideloadly l'installe sur ton iPhone avec ton identifiant Apple gratuit.
+L'appli n'est pas sur l'App Store. Codemagic la fabrique à chaque envoi sur GitHub (fichier `Lecteur.ipa`), puis Sideloadly l'installe sur ton iPhone avec ton identifiant Apple gratuit.
 
 ## Une seule fois
 
@@ -10,10 +10,7 @@ L'appli n'est pas sur l'App Store. GitHub la fabrique (fichier `Lecteur.ipa`), p
 
 ## Installer (ou mettre à jour)
 
-1. Récupère la dernière version de l'appli. Claude la dépose dans `lecteur-musique/build/Lecteur.ipa`. Tu peux aussi la télécharger toi-même :
-   ```powershell
-   gh run download -R ebaKza/lecteur-musique -n Lecteur.ipa -D build
-   ```
+1. Récupère la dernière version de l'appli. Claude la dépose dans `lecteur-musique/build/Lecteur.ipa`. Tu peux aussi la télécharger toi-même sur codemagic.io : ouvre le dernier build réussi, puis « Artifacts » → `Lecteur.ipa`.
 2. Ouvre Sideloadly. Ton iPhone apparaît dans « iDevice ».
 3. Glisse `Lecteur.ipa` sur la grosse icône IPA.
 4. Dans « Apple account », tape **toi-même** ton identifiant Apple. Clique sur **Start**, puis saisis ton mot de passe Apple et le code à 6 chiffres quand Sideloadly les demande.
