@@ -1,0 +1,6 @@
+.superpowers/
+build/
+*.xcodeproj/
+.build/
+__pycache__/
+.venv/
