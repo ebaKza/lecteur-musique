@@ -1,0 +1,41 @@
+name: Lecteur
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  LecteurCore:
+    path: ../Core
+targets:
+  Lecteur:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: LecteurCore
+    scheme: {}
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Lecteur
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: false
+        NSLocalNetworkUsageDescription: Pour recevoir de la musique depuis ton ordinateur.
+        UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.perso.lecteurmusique
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
